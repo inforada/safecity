@@ -205,7 +205,10 @@ for (const k of ['sheetId','gid','googleClientId','driveFolder']) cfg[k] = DEFAU
 if (cfg.bridges === 'Центральний\nНовий\nКайдацький\nПівденний\nМерефо-Херсонський') cfg.bridges = DEFAULTS.bridges;
 
 /* ================= ВІДМІНЮВАННЯ ================= */
-const lc = s => (s||'').toLocaleLowerCase('uk');
+// латинські літери-двійники (часто трапляються в таблиці: o, a, e, i, c…) → кирилиця, якщо слово кириличне
+const LAT2CYR = {a:'а',e:'е',o:'о',i:'і',c:'с',p:'р',x:'х',y:'у',k:'к',m:'м',h:'н',t:'т',b:'в'};
+const fixLat = w => /[а-яіїєґ]/i.test(w) ? w.replace(/[aeoicpxykmhtb]/gi, ch => { const c = LAT2CYR[ch.toLowerCase()]; return ch === ch.toUpperCase() ? c.toLocaleUpperCase('uk') : c; }) : w;
+const lc = s => fixLat((s||'').toString()).toLocaleLowerCase('uk');
 const capWord = s => s.split('-').map(p => p ? p.charAt(0).toLocaleUpperCase('uk') + p.slice(1) : p).join('-');
 const alt = b => b.replace(/г$/,'з').replace(/к$/,'ц').replace(/х$/,'с');
 
@@ -225,7 +228,7 @@ function guessGender(name, surname){
     if (FEMALE_CONS.has(n)) return 'f';
     return /[ая]$/.test(n) ? 'f' : 'm';
   }
-  return /(ова|ева|єва|іна|їна|ська|цька|зька)$/.test(lc(surname)) ? 'f' : 'm';
+  return /(ова|ева|єва|іна|їна|ина|ька)$/.test(lc(surname)) ? 'f' : 'm';
 }
 
 function nameForms(name, g){ // -> [давальний, кличний]
@@ -257,9 +260,10 @@ function surnameDat(s, g){
   if (raw.includes('-')) return raw.split('-').map(p => surnameDat(p, g)).join('-');
   const l = lc(raw); let r;
   if (g === 'f'){
-    if (/(ська|цька|зька)$/.test(l)) r = l.slice(0,-1)+'ій';
-    else if (/(ова|ева|єва|іна|їна)$/.test(l)) r = l.slice(0,-1)+'ій';
-    else if (/ая$/.test(l)) r = l.slice(0,-2)+'ій';
+    if (/ька$/.test(l)) r = l.slice(0,-1)+'ій';                         // Ковальська, Біла Церківська, Маленька
+    else if (/(ова|ева|єва|ьова|іна|їна|ина|ена)$/.test(l)) r = l.slice(0,-1)+'ій';  // Іванова, Ковальова, Ільїна, Сорокина
+    else if (/(ая|яя)$/.test(l)) r = l.slice(0,-2)+'ій';
+    else if (/ня$/.test(l)) r = l.slice(0,-1)+'ій';                     // Крайня
     else if (/я$/.test(l)) r = l.slice(0,-1)+'і';
     else if (/а$/.test(l)) r = alt(l.slice(0,-1))+'і';
     else r = l; // -ко, -о, приголосний — не відмінюється
@@ -314,7 +318,7 @@ const P1_STD = s => `Комунальним підприємством, у ме�
 
 function period(s, sep, mode){
   // mode: 'za' — «за 21.11.2026 з 17.20 до 18.00»; 'plain' — «23.11.2026 з 16:45 до 17:20»
-  const t = x => x ? x.replace(':', sep) : '';
+  const t = x => x ? x.replace(':', '.') : '';   // час завжди через крапку: 17.20
   const d1 = isoToUa(s.d1), d2 = isoToUa(s.d2);
   const hasT = s.t1 || s.t2;
   if (s.multiDay){
