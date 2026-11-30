@@ -392,6 +392,16 @@ const TYPES = {
       `Враховуючи вищевикладене, КП «ІНФО-РАДА-ДНІПРО» готове сприяти наданню доступу до запитуваної інформації, якщо особи будуть діяти на підставі, у межах повноважень та у спосіб, передбачені Конституцією та законами України.` ];
     }
   },
+  days30: {
+    title:'30 діб', desc:'Записи вже видалено — архів зберігається 30 діб', cams:'many', fields:['cams','dateOnly'],
+    body: s => {
+      const d1 = isoToUa(s.d1), d2 = isoToUa(s.d2);
+      const when = s.multiDay ? `з ${V(d1)} до ${V(d2)} року` : `за ${V(d1)} року`;
+      return [ P1_STD(s),
+      `Відповідно до Положення про систему ситуаційного відеоспостереження міста Дніпра (далі – Система), затвердженого рішенням міської ради від 19.06.2019 № 58/46 (зі змінами) програмно-апаратний комплекс передачі, обробки та зберігання даних із глибиною архіву, визначений технічними можливостями Системи 30 діб.`,
+      `Таким чином, записи з ${one(s)?'камери':'камер'} Системи ${when} було автоматично видалено після закінчення терміну їх зберігання.` ];
+    }
+  },
   nodocs: {
     title:'Відсутні документи', desc:'Потрібні документи й точні дані події', fields:[],
     body: s => [ P1_STD(s),
@@ -600,7 +610,7 @@ function renderForm(){
     </div>
   </div>
   <div class="panel">
-    <h3>${{regular:'Камера та подія',power:'Камера та подія',damage:'Камера та подія',big:'Камера та подія',notinstalled:'Місце',refusal:'Зміст запиту',nodocs:'Текст фіксований'}[S.type]}</h3>
+    <h3>${{regular:'Камера та подія',power:'Камера та подія',damage:'Камера та подія',big:'Камера та подія',notinstalled:'Місце',refusal:'Зміст запиту',nodocs:'Текст фіксований',days30:'Камера та дата запису'}[S.type]}</h3>
     <div class="grid">`;
   if (f.includes('cams')) h += `
       <label class="f full"><span>Скільки камер</span>
@@ -622,6 +632,11 @@ function renderForm(){
       ${S.multiDay ? `<label class="f full"><span>Дата закінчення</span><input type="date" data-k="d2" value="${esc(S.d2)}"></label>` : ''}
       <label class="f"><span>Час з${t.timeRequired?'':' (необов’язково)'}</span><input type="time" data-k="t1" value="${esc(S.t1)}"></label>
       <label class="f"><span>Час до${t.timeRequired?'':' (необов’язково)'}</span><input type="time" data-k="t2" value="${esc(S.t2)}"></label>`;
+  if (f.includes('dateOnly')) h += `
+      <label class="f"><span>Дата запису, який просили</span><input type="date" data-k="d1" value="${esc(S.d1)}"></label>
+      <label class="f"><span>&nbsp;</span><span class="check" style="height:40px"><input type="checkbox" data-k="multiDay" ${S.multiDay?'checked':''}> кілька днів</span></label>
+      ${S.multiDay ? `<label class="f"><span>По дату</span><input type="date" data-k="d2" value="${esc(S.d2)}"></label>` : ''}
+      <div class="hint full" id="ageHint">${ageHint()}</div>`;
   if (f.includes('size')) h += `
       <label class="f"><span>Обсяг, ГБ (приблизно)</span><input type="number" min="1" data-k="size" value="${esc(S.size)}" placeholder="60"></label>`;
   if (f.includes('lawyer')) h += `
@@ -685,6 +700,7 @@ function bindForm(){
       if (k==='reqDate' && S.type==='refusal' && !S.lawyerDateLock){ save(); renderLetter(); const ld = $('#formArea [data-k=lawyerDate]'); if (ld) ld.value = S.reqDate; return; }
       if (k==='multiDay' || k==='lawyer' || k==='oranta'){ if (k==='multiDay' && S.multiDay && !S.d2) S.d2 = S.d1; save(); renderForm(); renderLetter(); return; }
       save(); renderLetter();
+      if ((k==='d1' || k==='d2' || k==='reqDate') && $('#ageHint')) $('#ageHint').innerHTML = ageHint();
       if (k==='place' && TYPES[S.type].fields.includes('placeNone')){ const hint = area.querySelector('.hint.full'); if (hint) hint.textContent = `У листі: «${capFirst(S.place)||'По вул. …'} камери відеоспостереження, що підключені до системи… відсутні».`; }
       if (k==='executor'){ const hn = el.parentElement.querySelector('.hint'); if (hn) hn.textContent = `Внизу аркуша: «${[S.executor||'…', cfg.phone].join(' ')}»`; }
     });
@@ -836,6 +852,15 @@ function renderTypes(){
     loadSheet(true); // свіжі дані: оператор щойно вніс рядок
     $('#work').scrollIntoView({behavior:'smooth', block:'start'});
   }));
+}
+
+/* перевірка для «30 діб»: чи справді минуло більше 30 діб від запису до запиту */
+function ageHint(){
+  const last = S.multiDay && S.d2 ? S.d2 : S.d1;
+  if (!last || !S.reqDate) return 'У листі: «записи з камер Системи за … року було автоматично видалено…».';
+  const days = Math.round((new Date(S.reqDate) - new Date(last)) / 864e5);
+  return days > 30 ? `✓ Від запису до запиту минуло ${days} діб — більше 30.`
+                   : `<span style="color:var(--warn)">⚠ Від запису до запиту лише ${Math.max(days,0)} діб — записи ще мають зберігатися. Перевірте дату або оберіть інший варіант.</span>`;
 }
 
 /* ================= ШВИДКІ ВСТАВКИ АДРЕСИ ================= */
