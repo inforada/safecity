@@ -188,7 +188,7 @@ const DEFAULTS = {
   directorPos: 'Директор',
   directorName: 'Альона ЧУЄВА',
   googleClientId: '330559928727-8qh8jkuuhmr7ojhlgqh0gi845ih57sbf.apps.googleusercontent.com',          // ← вставте сюди OAuth Client ID, щоб не вводити на кожному комп’ютері
-  driveFolder: 'Відповіді на запити СЦ',
+  driveFolder: '!Відповіді',
   bridges: 'Кайдацький\nСтарий (Амурський)\nЦентральний\nПівденний\nУсть-Самарський\nСамарський',
   oranta: 'Головному фахівцю\nУправління внутрішньої безпеки\nСлужби безпеки головного офісу\nПАТ НАСК «ОРАНТА»',
   executors: 'Лізунова Юлія\nПарій Антон\nВікторова Ольга\nГайдар Нікіта\nКопилов Ігор\nМозуляка Дарина\nЖевжик Олександр\nКоваль Марина\nКозін Євген'
@@ -207,7 +207,13 @@ if (cfg.bridges === 'Центральний\nНовий\nКайдацький\n�
 /* ================= ВІДМІНЮВАННЯ ================= */
 // латинські літери-двійники (часто трапляються в таблиці: o, a, e, i, c…) → кирилиця, якщо слово кириличне
 const LAT2CYR = {a:'а',e:'е',o:'о',i:'і',c:'с',p:'р',x:'х',y:'у',k:'к',m:'м',h:'н',t:'т',b:'в'};
-const fixLat = w => /[а-яіїєґ]/i.test(w) ? w.replace(/[aeoicpxykmhtb]/gi, ch => { const c = LAT2CYR[ch.toLowerCase()]; return ch === ch.toUpperCase() ? c.toLocaleUpperCase('uk') : c; }) : w;
+// замінюємо, якщо в слові є кирилиця (Петрoва) або воно ціле з латинських «двійників» (BIKTOP набране латиницею)
+const fixLat = w => {
+  w = (w||'').toString();
+  if (!/[a-z]/i.test(w)) return w;
+  const mixed = /[а-яіїєґ]/i.test(w), twins = /^[aeoicpxykmhtb'’ʼ\-\s]+$/i.test(w);
+  return (mixed || twins) ? w.replace(/[aeoicpxykmhtb]/gi, ch => { const c = LAT2CYR[ch.toLowerCase()]; return ch === ch.toUpperCase() ? c.toLocaleUpperCase('uk') : c; }) : w;
+};
 const lc = s => fixLat((s||'').toString()).toLocaleLowerCase('uk');
 const capWord = s => s.split('-').map(p => p ? p.charAt(0).toLocaleUpperCase('uk') + p.slice(1) : p).join('-');
 const alt = b => b.replace(/г$/,'з').replace(/к$/,'ц').replace(/х$/,'с');
@@ -270,6 +276,7 @@ function surnameDat(s, g){
   } else {
     if (/(ський|цький|зький)$/.test(l)) r = l.slice(0,-2)+'ому';
     else if (/ий$/.test(l)) r = l.slice(0,-2)+'ому';
+    else if (/ній$/.test(l)) r = l.slice(0,-2)+'ьому';                // Подорожній → Подорожньому, Крайній
     else if (/ій$/.test(l)) r = l.slice(0,-1)+'ю';
     else if (/ець$/.test(l)) r = l.slice(0,-3)+'цю';
     else if (/о$/.test(l)) r = l.slice(0,-1)+'у';
@@ -761,7 +768,7 @@ function fillFromRow(r, overwrite){
     S.lawyer = /адвокат/.test(all);
     S.oranta = /@oranta\.ua$/i.test(r.email) || /оранта/.test(all);
   }
-  const parts = r.person.replace(/\s+/g,' ').trim().split(' ');
+  const parts = r.person.replace(/\s+/g,' ').trim().split(' ').map(fixLat);
   const vals = {
     inNum: r.inNum, reqDate: uaToIso(r.date) || todayIso(),
     surname: parts[0] || '', name: parts[1] || '', email: r.email, executor: executorFooter(r.executor)
@@ -1020,7 +1027,7 @@ function getDriveToken(){
   return loadGis().then(() => new Promise((res, rej) => {
     const tc = google.accounts.oauth2.initTokenClient({
       client_id: cfg.googleClientId,
-      scope: 'https://www.googleapis.com/auth/drive.file',
+      scope: 'https://www.googleapis.com/auth/drive',   // повний доступ — щоб бачити вже створену папку «!Відповіді»
       callback: r => {
         if (r.error) return rej(new Error(r.error_description || r.error));
         driveToken = r.access_token; driveTokenExp = Date.now() + (r.expires_in || 3600) * 1000; res(driveToken);
@@ -1039,7 +1046,7 @@ async function gapi(url, opt = {}){
 async function ensureFolder(){
   if (driveFolderId) return driveFolderId;
   const name = cfg.driveFolder || DEFAULTS.driveFolder;
-  const q = encodeURIComponent(`name='${name.replace(/'/g, "\\'")}' and mimeType='application/vnd.google-apps.folder' and trashed=false`);
+  const q = encodeURIComponent(`name='${name.replace(/'/g, "\\'")}' and mimeType='application/vnd.google-apps.folder' and 'me' in owners and trashed=false`);
   const found = await gapi(`https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id)&pageSize=1`);
   if (found.files && found.files.length) return driveFolderId = found.files[0].id;
   const made = await gapi('https://www.googleapis.com/drive/v3/files?fields=id', {
