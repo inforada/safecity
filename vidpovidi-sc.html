@@ -190,6 +190,7 @@ const DEFAULTS = {
   googleClientId: '330559928727-8qh8jkuuhmr7ojhlgqh0gi845ih57sbf.apps.googleusercontent.com',          // ← вставте сюди OAuth Client ID, щоб не вводити на кожному комп’ютері
   driveFolder: '!Відповіді',
   bridges: 'Кайдацький\nСтарий (Амурський)\nЦентральний\nПівденний\nУсть-Самарський\nСамарський',
+  alfakom: 'Редактору\nТОВ “Альфаком”',
   oranta: 'Головному фахівцю\nУправління внутрішньої безпеки\nСлужби безпеки головного офісу\nПАТ НАСК «ОРАНТА»',
   executors: 'Лізунова Юлія\nПарій Антон\nВікторова Ольга\nГайдар Нікіта\nКопилов Ігор\nМозуляка Дарина\nЖевжик Олександр\nКоваль Марина\nКозін Євген'
 };
@@ -312,7 +313,7 @@ const S = Object.assign({
   datName: '', vocName: '', datLock: false, vocLock: false,
   executor: '',
   cams: null, place: '', d1: '', t1: '', d2: '', t2: '', multiDay: false, size: '',
-  lawyer: false, oranta: false, bridge: '', bprep: 'na', bbank: '', lawyerDate: '', lawyerDateLock: false, subject: 'відомості та документи щодо транспортних засобів, належних невстановленим особам',
+  lawyer: false, oranta: false, alfakom: false, bridge: '', bprep: 'na', bbank: '', lawyerDate: '', lawyerDateLock: false, subject: 'відомості та документи щодо транспортних засобів, належних невстановленим особам',
   rowKey: ''
 }, store.get('state', {}));
 let fromSheet = new Set(store.get('fromSheet', []));
@@ -447,7 +448,8 @@ function renderLetter(){
   const t = TYPES[S.type];
   const greet = (S.gender==='f' ? 'Шановна пані ' : 'Шановний пане ') + V(S.vocName) + '!';
   const lawyer = !!S.lawyer;
-  const orantaLines = S.oranta ? cfg.oranta.split('\n').map(x => x.trim()).filter(Boolean) : [];
+  const orgText = S.oranta ? cfg.oranta : S.alfakom ? (cfg.alfakom || DEFAULTS.alfakom) : '';
+  const orantaLines = orgText.split('\n').map(x => x.trim()).filter(Boolean);
   const footer = [S.executor, cfg.phone].filter(Boolean).join(' ');
   const body = t ? t.body(S) : ['<span style="color:#98a2b3">Оберіть варіант відповіді, щоб побачити текст листа.</span>'];
   page.innerHTML = `
@@ -471,7 +473,7 @@ function renderLetter(){
     <p>${lawyer ? 'Адвокату' : '&nbsp;'}</p>
     ${orantaLines.map(x => `<p>${esc(x)}</p>`).join('')}
     <p>${V(S.datName)}</p>
-    <p>&nbsp;</p>
+    ${S.alfakom ? '' : '<p>&nbsp;</p>'}
     <p>${V(S.email)}</p>
     </div>
     <p>&nbsp;</p>
@@ -601,8 +603,9 @@ function renderForm(){
       <div class="full row" style="gap:22px">
         <label class="check"><input type="checkbox" data-k="lawyer" ${S.lawyer?'checked':''}> Адвокат</label>
         <label class="check"><input type="checkbox" data-k="oranta" ${S.oranta?'checked':''}> ОРАНТА</label>
+        <label class="check"><input type="checkbox" data-k="alfakom" ${S.alfakom?'checked':''}> Альфаком</label>
       </div>
-      <div class="hint full" style="margin-top:-4px">${[S.lawyer?'«Адвокату» над ПІБ, «Про розгляд адвокатського запиту», «Ваш адвокатський запит»':'', S.oranta?'посада й «ПАТ НАСК «ОРАНТА»» над ПІБ':''].filter(Boolean).join('; ') || 'Адвокат — «Адвокату» над ПІБ і «адвокатський запит» у тексті. ОРАНТА — посада з ПАТ НАСК «ОРАНТА» над ПІБ.'}</div>
+      <div class="hint full" style="margin-top:-4px">${[S.lawyer?'«Адвокату» над ПІБ, «Про розгляд адвокатського запиту», «Ваш адвокатський запит»':'', S.oranta?'посада й «ПАТ НАСК «ОРАНТА»» над ПІБ':'', S.alfakom?'«Редактору / ТОВ “Альфаком”» над ПІБ, пошта одразу під ПІБ':''].filter(Boolean).join('; ') || 'Адвокат — «Адвокату» над ПІБ і «адвокатський запит» у тексті. ОРАНТА, Альфаком — посада й організація над ПІБ.'}</div>
       <label class="f"><span>Кому (давальний) ${S.datLock?'':'<span class="tag auto">авто</span>'}</span>
         <div class="withbtn"><input type="text" data-k="datName" value="${esc(S.datName)}"><button class="reset" data-reset="dat" title="Повернути автоматичне">↺</button></div></label>
       <label class="f"><span>Звертання (кличний) ${S.vocLock?'':'<span class="tag auto">авто</span>'}</span>
@@ -670,6 +673,7 @@ function renderForm(){
         <label class="f"><span>Телефон у колонтитулі</span><input type="text" id="cfgPhone" value="${esc(cfg.phone)}"></label>
         <label class="f"><span>Підпис</span><input type="text" id="cfgDir" value="${esc(cfg.directorName)}"></label>
         <label class="f full"><span>Рядки над ПІБ для «ОРАНТА»</span><textarea id="cfgOranta" rows="4">${esc(cfg.oranta)}</textarea></label>
+        <label class="f full"><span>Рядки над ПІБ для «Альфаком»</span><textarea id="cfgAlfa" rows="2">${esc(cfg.alfakom || DEFAULTS.alfakom)}</textarea></label>
         <label class="f full"><span>Мости (по одному в рядку, як прикметник: «Центральний»)</span><textarea id="cfgBridges" rows="5">${esc(cfg.bridges)}</textarea></label>
 
         <label class="f full"><span>Якщо таблиця не підвантажується — скопіюйте рядок у таблиці (виділити рядок → Ctrl+C) і вставте сюди:</span>
@@ -698,7 +702,9 @@ function bindForm(){
       if (k==='vocName') S.vocLock = true;
       if (k==='lawyerDate'){ S.lawyerDateLock = true; save(); renderForm(); renderLetter(); return; }
       if (k==='reqDate' && S.type==='refusal' && !S.lawyerDateLock){ save(); renderLetter(); const ld = $('#formArea [data-k=lawyerDate]'); if (ld) ld.value = S.reqDate; return; }
-      if (k==='multiDay' || k==='lawyer' || k==='oranta'){ if (k==='multiDay' && S.multiDay && !S.d2) S.d2 = S.d1; save(); renderForm(); renderLetter(); return; }
+      if (k==='oranta' && S.oranta) S.alfakom = false;
+      if (k==='alfakom' && S.alfakom) S.oranta = false;
+      if (k==='multiDay' || k==='lawyer' || k==='oranta' || k==='alfakom'){ if (k==='multiDay' && S.multiDay && !S.d2) S.d2 = S.d1; save(); renderForm(); renderLetter(); return; }
       save(); renderLetter();
       if ((k==='d1' || k==='d2' || k==='reqDate') && $('#ageHint')) $('#ageHint').innerHTML = ageHint();
       if (k==='place' && TYPES[S.type].fields.includes('placeNone')){ const hint = area.querySelector('.hint.full'); if (hint) hint.textContent = `У листі: «${capFirst(S.place)||'По вул. …'} камери відеоспостереження, що підключені до системи… відсутні».`; }
@@ -741,7 +747,7 @@ function bindForm(){
   $('#rowApply').addEventListener('click', e => { e.preventDefault(); applyRow($('#rowSel').value, true); });
   $('#rowSel').addEventListener('change', () => applyRow($('#rowSel').value, true));
   $('#cfgSave').addEventListener('click', () => {
-    cfg.executors = $('#cfgExec').value; cfg.phone = $('#cfgPhone').value.trim(); cfg.directorName = $('#cfgDir').value.trim(); cfg.oranta = $('#cfgOranta').value; cfg.bridges = $('#cfgBridges').value;
+    cfg.executors = $('#cfgExec').value; cfg.phone = $('#cfgPhone').value.trim(); cfg.directorName = $('#cfgDir').value.trim(); cfg.oranta = $('#cfgOranta').value; cfg.alfakom = $('#cfgAlfa').value; cfg.bridges = $('#cfgBridges').value;
     store.set('cfg', cfg);
     const paste = $('#pasteRow').value.trim();
     if (paste){ const r = parseRow(paste.split('\t'), 'paste'); sheetRows.push(r); fillFromRow(r, true); }
@@ -783,6 +789,7 @@ function fillFromRow(r, overwrite){
     const all = lc([r.person, r.org, r.about].join(' '));
     S.lawyer = /адвокат/.test(all);
     S.oranta = /@oranta\.ua$/i.test(r.email) || /оранта/.test(all);
+    S.alfakom = !S.oranta && (/@informator\.ua$/i.test(r.email) || /альфаком|alfakom|інформатор|informator/.test(all));
   }
   const parts = r.person.replace(/\s+/g,' ').trim().split(' ').map(fixLat);
   const vals = {
