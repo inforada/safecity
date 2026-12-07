@@ -167,8 +167,7 @@ details.settings[open] summary{margin-bottom:12px}
       <h2><b>3</b>Готовий лист</h2>
       <div class="preview-wrap">
         <div class="preview-bar">
-          <button class="btn primary" id="printBtn">🖨 Надрукувати</button>
-          <button class="btn" id="driveBtn" title="Зберегти як Google Документ на Диск">☁ На Google Диск</button>
+          <button class="btn primary" id="printBtn" title="Зберегти на Google Диск і надрукувати">🖨 Надрукувати і зберегти на Диск</button>
           <button class="btn" id="docxBtn" title="Завантажити файл Word">⬇ Word</button>
           <span class="note">Жовтим — підставлені дані, червоним — незаповнене. Текст на аркуші можна підправити вручну перед друком (правки скидаються, якщо змінити поля).</span>
         </div>
@@ -1100,32 +1099,38 @@ async function uploadDoc(){
     method: 'POST', headers: { 'Content-Type': 'multipart/related; boundary=' + bnd }, body
   });
 }
-$('#driveBtn').addEventListener('click', async () => {
-  if (!cfg.googleClientId){
-    toast('Збереження на Google Диск не налаштоване у файлі сайту (googleClientId).', 'err');
-    return;
-  }
-  if (location.protocol === 'file:'){ toast('Збереження на Диск працює лише коли сайт відкрито з сервера (http/https). Поки що збережіть як Word.', 'err'); return; }
-  if (!checkBeforeOutput('Зберегти')) return;
-  const btn = $('#driveBtn'); btn.disabled = true; const old = btn.textContent; btn.textContent = 'Зберігаю…';
-  try{
-    await getDriveToken();
-    let f;
-    try { f = await uploadDoc(); }
-    catch(e){ if (!driveToken){ driveFolderId = null; await getDriveToken(); f = await uploadDoc(); } else throw e; }
-    toast(`✓ Збережено в папку «${esc(cfg.driveFolder)}»: <a href="${esc(f.webViewLink)}" target="_blank" rel="noopener">${esc(docName())}</a>`, 'ok');
-  }catch(e){
-    toast('Не вдалося зберегти на Диск: ' + esc(e.message) + '. Можна зберегти як Word.', 'err');
-  }finally{ btn.disabled = false; btn.textContent = old; }
-});
+/* Зберегти на Диск (повертає посилання або кидає помилку). Той самий лист двічі не зберігаємо. */
+let lastSaved = { sig: '', link: '' };
+const letterSig = () => docName() + '\n' + $('#page .flow').innerText;
+async function saveToDrive(){
+  if (!cfg.googleClientId) throw new Error('збереження на Диск не налаштоване у файлі сайту');
+  if (location.protocol === 'file:') throw new Error('сайт відкрито з файлу, а не з сервера');
+  const sig = letterSig();
+  if (sig === lastSaved.sig) return { link: lastSaved.link, again: true };
+  await getDriveToken();
+  let f;
+  try { f = await uploadDoc(); }
+  catch(e){ if (!driveToken){ driveFolderId = null; await getDriveToken(); f = await uploadDoc(); } else throw e; }
+  lastSaved = { sig, link: f.webViewLink };
+  return { link: f.webViewLink };
+}
 
-/* ================= ДРУК ================= */
-$('#printBtn').addEventListener('click', () => {
-  if (!S.type){ alert('Спочатку оберіть варіант відповіді.'); return; }
-  const empties = $('#page').querySelectorAll('.v.empty').length;
-  if (empties && !confirm(`У листі ${empties} незаповнен${empties===1?'е місце':'их місць'} (позначено червоним). Друкувати все одно?`)) return;
-  if (S.type==='refusal') rememberSubject();
-  window.print();
+/* ================= ДРУК + ЗБЕРЕЖЕННЯ ================= */
+$('#printBtn').addEventListener('click', async () => {
+  if (!checkBeforeOutput('Друкувати')) return;
+  const btn = $('#printBtn'), old = btn.innerHTML;
+  btn.disabled = true; btn.textContent = 'Зберігаю на Диск…';
+  let msg, cls;
+  try{
+    const r = await saveToDrive();
+    msg = r.again ? `Цей лист уже збережено на Диску: <a href="${esc(r.link)}" target="_blank" rel="noopener">${esc(docName())}</a>`
+                  : `✓ Збережено в «${esc(cfg.driveFolder)}»: <a href="${esc(r.link)}" target="_blank" rel="noopener">${esc(docName())}</a>`;
+    cls = 'ok';
+  }catch(e){
+    msg = `⚠ Лист НЕ збережено на Google Диск: ${esc(e.message)}. Натисніть кнопку ще раз або збережіть як Word.`; cls = 'err';
+  }finally{ btn.disabled = false; btn.innerHTML = old; }
+  toast(msg, cls);
+  setTimeout(() => window.print(), 50);
 });
 $('#reloadBtn').addEventListener('click', () => loadSheet(true));
 function themeLabel(){ $('#themeBtn').textContent = document.documentElement.getAttribute('data-theme')==='dark' ? '☀ Світла тема' : '☾ Темна тема'; }
@@ -1139,6 +1144,7 @@ themeLabel();
 if (S.type && !TYPES[S.type]) S.type = null;
 renderTypes(); renderForm(); renderLetter();
 loadSheet(true);
+if (cfg.googleClientId && location.protocol !== 'file:') loadGis().catch(() => {});
 </script>
 </body>
 </html>
