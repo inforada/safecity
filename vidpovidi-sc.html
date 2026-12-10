@@ -168,6 +168,7 @@ details.settings[open] summary{margin-bottom:12px}
       <div class="preview-wrap">
         <div class="preview-bar">
           <button class="btn primary" id="printBtn" title="Зберегти на Google Диск і надрукувати">🖨 Надрукувати і зберегти на Диск</button>
+          <button class="btn" id="saveBtn" title="Лише зберегти на Google Диск, без друку">☁ Зберегти на Диск</button>
           <button class="btn" id="docxBtn" title="Завантажити файл Word">⬇ Word</button>
           <span class="note">Жовтим — підставлені дані, червоним — незаповнене. Текст на аркуші можна підправити вручну перед друком (правки скидаються, якщо змінити поля).</span>
         </div>
@@ -1114,6 +1115,20 @@ async function saveToDrive(){
   lastSaved = { sig, link: f.webViewLink };
   return { link: f.webViewLink };
 }
+
+function savedToast(r){
+  toast(r.again ? `Цей лист уже збережено на Диску: <a href="${esc(r.link)}" target="_blank" rel="noopener">${esc(docName())}</a>`
+                : `✓ Збережено в «${esc(cfg.driveFolder)}»: <a href="${esc(r.link)}" target="_blank" rel="noopener">${esc(docName())}</a>`, 'ok');
+}
+/* ================= ЛИШЕ ЗБЕРЕЖЕННЯ ================= */
+$('#saveBtn').addEventListener('click', async () => {
+  if (!checkBeforeOutput('Зберегти')) return;
+  const btn = $('#saveBtn'), old = btn.innerHTML;
+  btn.disabled = true; btn.textContent = 'Зберігаю…';
+  try{ savedToast(await saveToDrive()); }
+  catch(e){ toast(`⚠ Лист НЕ збережено на Google Диск: ${esc(e.message)}. Спробуйте ще раз або збережіть як Word.`, 'err'); }
+  finally{ btn.disabled = false; btn.innerHTML = old; }
+});
 
 /* ================= ДРУК + ЗБЕРЕЖЕННЯ ================= */
 $('#printBtn').addEventListener('click', async () => {
