@@ -23,6 +23,22 @@
   --soft:#1c222a; --field:#364150; --line-strong:#4b5768; --shadow:rgba(0,0,0,.5);
 }
 .theme-btn{min-width:110px}
+.pinned{background:var(--accent-2);color:var(--accent);border-radius:8px;padding:8px 10px;font-size:13px;margin:-4px 0 12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.hist-bar{display:flex;gap:12px;align-items:center;margin-bottom:12px;flex-wrap:wrap}
+.hist-bar input{max-width:320px}
+.hist{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:14px}
+.hcard{position:relative;background:var(--panel);border:1.5px solid var(--line);border-radius:var(--radius);overflow:hidden;cursor:pointer;transition:border-color .12s,box-shadow .12s}
+.hcard:hover{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-2)}
+.hthumb{height:190px;overflow:hidden;background:#fff;border-bottom:1px solid var(--line);position:relative}
+.page.mini{position:absolute;top:0;left:0;transform:scale(.25);transform-origin:top left;min-height:0;box-shadow:none;pointer-events:none;padding-bottom:0}
+.page.mini .v,.page.mini .v.empty{background:none;color:inherit}
+.hmeta{padding:8px 10px;display:flex;flex-direction:column;gap:2px;font-size:12px;color:var(--muted)}
+.hmeta b{color:var(--ink);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hlink{color:var(--ok);text-decoration:none;font-weight:600}
+.hnone{color:var(--warn)}
+.hdel{position:absolute;top:6px;right:6px;width:26px;height:26px;border-radius:50%;border:1px solid var(--line);background:var(--panel);color:var(--muted);cursor:pointer;opacity:0;transition:opacity .12s}
+.hcard:hover .hdel{opacity:1}
+.hdel:hover{color:var(--warn);border-color:var(--warn)}
 .toast{position:fixed;right:24px;bottom:24px;z-index:50;max-width:460px;padding:12px 16px;border-radius:10px;background:var(--panel);border:1px solid var(--line);box-shadow:0 8px 24px var(--shadow);font-size:14px;opacity:0;transform:translateY(10px);pointer-events:none;transition:.2s}
 .toast.show{opacity:1;transform:none;pointer-events:auto}
 .toast.ok{border-color:var(--ok);color:var(--ok)} .toast.err{border-color:var(--warn);color:var(--warn)}
@@ -176,6 +192,11 @@ details.settings[open] summary{margin-bottom:12px}
       </div>
     </div>
   </div>
+  <section class="no-print">
+    <h2><b>4</b>Останні листи</h2>
+    <div class="hist-bar"><input type="text" id="histSearch" placeholder="Пошук за № або прізвищем"><span class="hint">Натисніть на лист, щоб відкрити й виправити. Зберігаються останні 30 на цьому комп’ютері.</span></div>
+    <div class="hist" id="hist"></div>
+  </section>
 </main>
 <div class="toast" id="toast"></div>
 
@@ -191,6 +212,7 @@ const DEFAULTS = {
   driveFolder: '!Відповіді',
   bridges: 'Кайдацький\nСтарий (Амурський)\nЦентральний\nПівденний\nУсть-Самарський\nСамарський',
   alfakom: 'Редактору\nТОВ “Альфаком”',
+  arks: 'Провідному фахівцю Відділу\nспеціальних розслідувань ПАТ\nСК "АРКС"',
   oranta: 'Головному фахівцю\nУправління внутрішньої безпеки\nСлужби безпеки головного офісу\nПАТ НАСК «ОРАНТА»',
   executors: 'Лізунова Юлія\nПарій Антон\nВікторова Ольга\nГайдар Нікіта\nКопилов Ігор\nМозуляка Дарина\nЖевжик Олександр\nКоваль Марина\nКозін Євген'
 };
@@ -307,20 +329,22 @@ function uaToIso(s){
 const todayIso = () => { const d=new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; };
 
 /* ================= СТАН ================= */
-const S = Object.assign({
+const S_DEFAULTS = {
   type: null,
   inNum: '', reqDate: '', surname: '', name: '', gender: 'm', email: '',
   datName: '', vocName: '', datLock: false, vocLock: false,
   executor: '',
   cams: null, place: '', d1: '', t1: '', d2: '', t2: '', multiDay: false, size: '',
-  lawyer: false, oranta: false, alfakom: false, bridge: '', bprep: 'na', bbank: '', lawyerDate: '', lawyerDateLock: false, subject: 'відомості та документи щодо транспортних засобів, належних невстановленим особам',
+  lawyer: false, oranta: false, alfakom: false, arks: false, pinned: false, bridge: '', bprep: 'na', bbank: '', lawyerDate: '', lawyerDateLock: false, subject: 'відомості та документи щодо транспортних засобів, належних невстановленим особам',
   rowKey: ''
-}, store.get('state', {}));
+};
+const S = Object.assign({}, S_DEFAULTS, store.get('state', {}));
 let fromSheet = new Set(store.get('fromSheet', []));
 let sheetRows = [];      // [{key, n, date, inNum, person, executor, email}]
 let manualEdit = false;
 
 /* ================= ТИПИ ВІДПОВІДЕЙ ================= */
+const ORGS = ['oranta', 'alfakom', 'arks'];
 const ZAP = s => s.lawyer ? 'адвокатський запит' : 'запит';
 const P1_STD = s => `Комунальним підприємством, у межах повноважень, уважно розглянуто Ваш ${ZAP(s)} від ${V(s.reqDate && isoToUa(s.reqDate))} про що повідомляємо наступне.`;
 
@@ -448,7 +472,7 @@ function renderLetter(){
   const t = TYPES[S.type];
   const greet = (S.gender==='f' ? 'Шановна пані ' : 'Шановний пане ') + V(S.vocName) + '!';
   const lawyer = !!S.lawyer;
-  const orgText = S.oranta ? cfg.oranta : S.alfakom ? (cfg.alfakom || DEFAULTS.alfakom) : '';
+  const orgText = S.oranta ? cfg.oranta : S.alfakom ? (cfg.alfakom || DEFAULTS.alfakom) : S.arks ? (cfg.arks || DEFAULTS.arks) : '';
   const orantaLines = orgText.split('\n').map(x => x.trim()).filter(Boolean);
   const footer = [S.executor, cfg.phone].filter(Boolean).join(' ');
   const body = t ? t.body(S) : ['<span style="color:#98a2b3">Оберіть варіант відповіді, щоб побачити текст листа.</span>'];
@@ -589,6 +613,7 @@ function renderForm(){
   let h = `
   <div class="panel">
     <h3>Заявник</h3>
+    ${S.pinned ? `<div class="pinned">Відкрито з «Останніх листів» — дані з таблиці не підставляються. <button class="btn small" id="unpinBtn">Новий лист з таблиці</button></div>` : ''}
     <div class="grid">
       <label class="f full"><span>Рядок з таблиці (★ — останній)</span>
         <div class="withbtn"><select id="rowSel">${rowOptions()}</select><button class="reset" id="rowApply" title="Підставити дані з цього рядка">↧</button></div>
@@ -604,8 +629,9 @@ function renderForm(){
         <label class="check"><input type="checkbox" data-k="lawyer" ${S.lawyer?'checked':''}> Адвокат</label>
         <label class="check"><input type="checkbox" data-k="oranta" ${S.oranta?'checked':''}> ОРАНТА</label>
         <label class="check"><input type="checkbox" data-k="alfakom" ${S.alfakom?'checked':''}> Альфаком</label>
+        <label class="check"><input type="checkbox" data-k="arks" ${S.arks?'checked':''}> АРКС</label>
       </div>
-      <div class="hint full" style="margin-top:-4px">${[S.lawyer?'«Адвокату» над ПІБ, «Про розгляд адвокатського запиту», «Ваш адвокатський запит»':'', S.oranta?'посада й «ПАТ НАСК «ОРАНТА»» над ПІБ':'', S.alfakom?'«Редактору / ТОВ “Альфаком”» над ПІБ, пошта одразу під ПІБ':''].filter(Boolean).join('; ') || 'Адвокат — «Адвокату» над ПІБ і «адвокатський запит» у тексті. ОРАНТА, Альфаком — посада й організація над ПІБ.'}</div>
+      <div class="hint full" style="margin-top:-4px">${[S.lawyer?'«Адвокату» над ПІБ, «Про розгляд адвокатського запиту», «Ваш адвокатський запит»':'', S.oranta?'посада й «ПАТ НАСК «ОРАНТА»» над ПІБ':'', S.alfakom?'«Редактору / ТОВ “Альфаком”» над ПІБ, пошта одразу під ПІБ':'', S.arks?'посада й «ПАТ СК "АРКС"» над ПІБ':''].filter(Boolean).join('; ') || 'Адвокат — «Адвокату» над ПІБ і «адвокатський запит» у тексті. ОРАНТА, Альфаком, АРКС — посада й організація над ПІБ.'}</div>
       <label class="f"><span>Кому (давальний) ${S.datLock?'':'<span class="tag auto">авто</span>'}</span>
         <div class="withbtn"><input type="text" data-k="datName" value="${esc(S.datName)}"><button class="reset" data-reset="dat" title="Повернути автоматичне">↺</button></div></label>
       <label class="f"><span>Звертання (кличний) ${S.vocLock?'':'<span class="tag auto">авто</span>'}</span>
@@ -674,6 +700,7 @@ function renderForm(){
         <label class="f"><span>Підпис</span><input type="text" id="cfgDir" value="${esc(cfg.directorName)}"></label>
         <label class="f full"><span>Рядки над ПІБ для «ОРАНТА»</span><textarea id="cfgOranta" rows="4">${esc(cfg.oranta)}</textarea></label>
         <label class="f full"><span>Рядки над ПІБ для «Альфаком»</span><textarea id="cfgAlfa" rows="2">${esc(cfg.alfakom || DEFAULTS.alfakom)}</textarea></label>
+        <label class="f full"><span>Рядки над ПІБ для «АРКС»</span><textarea id="cfgArks" rows="3">${esc(cfg.arks || DEFAULTS.arks)}</textarea></label>
         <label class="f full"><span>Мости (по одному в рядку, як прикметник: «Центральний»)</span><textarea id="cfgBridges" rows="5">${esc(cfg.bridges)}</textarea></label>
 
         <label class="f full"><span>Якщо таблиця не підвантажується — скопіюйте рядок у таблиці (виділити рядок → Ctrl+C) і вставте сюди:</span>
@@ -702,9 +729,8 @@ function bindForm(){
       if (k==='vocName') S.vocLock = true;
       if (k==='lawyerDate'){ S.lawyerDateLock = true; save(); renderForm(); renderLetter(); return; }
       if (k==='reqDate' && S.type==='refusal' && !S.lawyerDateLock){ save(); renderLetter(); const ld = $('#formArea [data-k=lawyerDate]'); if (ld) ld.value = S.reqDate; return; }
-      if (k==='oranta' && S.oranta) S.alfakom = false;
-      if (k==='alfakom' && S.alfakom) S.oranta = false;
-      if (k==='multiDay' || k==='lawyer' || k==='oranta' || k==='alfakom'){ if (k==='multiDay' && S.multiDay && !S.d2) S.d2 = S.d1; save(); renderForm(); renderLetter(); return; }
+      if (ORGS.includes(k) && S[k]) ORGS.forEach(o => { if (o !== k) S[o] = false; });   // лише одна організація
+      if (k==='multiDay' || k==='lawyer' || ORGS.includes(k)){ if (k==='multiDay' && S.multiDay && !S.d2) S.d2 = S.d1; save(); renderForm(); renderLetter(); return; }
       save(); renderLetter();
       if ((k==='d1' || k==='d2' || k==='reqDate') && $('#ageHint')) $('#ageHint').innerHTML = ageHint();
       if (k==='place' && TYPES[S.type].fields.includes('placeNone')){ const hint = area.querySelector('.hint.full'); if (hint) hint.textContent = `У листі: «${capFirst(S.place)||'По вул. …'} камери відеоспостереження, що підключені до системи… відсутні».`; }
@@ -747,14 +773,15 @@ function bindForm(){
   $('#rowApply').addEventListener('click', e => { e.preventDefault(); applyRow($('#rowSel').value, true); });
   $('#rowSel').addEventListener('change', () => applyRow($('#rowSel').value, true));
   $('#cfgSave').addEventListener('click', () => {
-    cfg.executors = $('#cfgExec').value; cfg.phone = $('#cfgPhone').value.trim(); cfg.directorName = $('#cfgDir').value.trim(); cfg.oranta = $('#cfgOranta').value; cfg.alfakom = $('#cfgAlfa').value; cfg.bridges = $('#cfgBridges').value;
+    cfg.executors = $('#cfgExec').value; cfg.phone = $('#cfgPhone').value.trim(); cfg.directorName = $('#cfgDir').value.trim(); cfg.oranta = $('#cfgOranta').value; cfg.alfakom = $('#cfgAlfa').value; cfg.arks = $('#cfgArks').value; cfg.bridges = $('#cfgBridges').value;
     store.set('cfg', cfg);
     const paste = $('#pasteRow').value.trim();
     if (paste){ const r = parseRow(paste.split('\t'), 'paste'); sheetRows.push(r); fillFromRow(r, true); }
     if (fromSheet.has('executor')){ const r = sheetRows.find(x => x.key===S.rowKey); if (r) S.executor = executorFooter(r.executor); }
     save(); renderForm(); renderLetter();
   });
-  $('#clearBtn').addEventListener('click', () => { clearFields(true); save(); renderForm(); renderLetter(); });
+  const ub = $('#unpinBtn'); if (ub) ub.addEventListener('click', e => { e.preventDefault(); S.pinned = false; save(); loadSheet(true); });
+  $('#clearBtn').addEventListener('click', () => { clearFields(true); S.pinned = false; save(); renderForm(); renderLetter(); });
 }
 
 function syncAuto(){
@@ -782,6 +809,7 @@ function parseRow(cells, key){
 }
 
 function fillFromRow(r, overwrite){
+  S.pinned = false;
   if (!r) return;
   const newReq = r.key !== S.rowKey;
   if (newReq){
@@ -790,6 +818,7 @@ function fillFromRow(r, overwrite){
     S.lawyer = /адвокат/.test(all);
     S.oranta = /@oranta\.ua$/i.test(r.email) || /оранта/.test(all);
     S.alfakom = !S.oranta && (/@informator\.ua$/i.test(r.email) || /альфаком|alfakom|інформатор|informator/.test(all));
+    S.arks = !S.oranta && !S.alfakom && (/@arx\.com\.ua$/i.test(r.email) || /аркс|\barx\b/.test(all));
   }
   const parts = r.person.replace(/\s+/g,' ').trim().split(' ').map(fixLat);
   const vals = {
@@ -834,7 +863,7 @@ function loadSheet(autofill){
       const last = sheetRows[sheetRows.length - 1];
       if (!last){ setStatus('Таблиця порожня', 'err'); return; }
       setStatus(`Таблиця ✓ останній запит: ${last.inNum} · ${last.person}`, 'ok');
-      if (autofill && S.type && (last.key !== S.rowKey || !S.inNum)) fillFromRow(last, true);
+      if (autofill && S.type && !S.pinned && (last.key !== S.rowKey || !S.inNum)) fillFromRow(last, true);
       save(); renderForm(); renderLetter();
     }catch(e){ fail('неочікуваний формат'); }
   };
@@ -854,9 +883,9 @@ function renderTypes(){
     if (k === 'refusal') S.lawyer = true;
     document.querySelectorAll('.type').forEach(x => x.classList.toggle('active', x===b));
     const last = sheetRows[sheetRows.length - 1];
-    if (last && (last.key !== S.rowKey || !S.inNum)) fillFromRow(last, true);
+    if (last && !S.pinned && (last.key !== S.rowKey || !S.inNum)) fillFromRow(last, true);
     save(); renderForm(); renderLetter();
-    loadSheet(true); // свіжі дані: оператор щойно вніс рядок
+    if (!S.pinned) loadSheet(true); // свіжі дані: оператор щойно вніс рядок
     $('#work').scrollIntoView({behavior:'smooth', block:'start'});
   }));
 }
@@ -1024,6 +1053,7 @@ function checkBeforeOutput(verb){
   const empties = $('#page').querySelectorAll('.v.empty').length;
   if (empties && !confirm(`У листі ${empties} незаповнен${empties===1?'е місце':'их місць'} (позначено червоним). ${verb} все одно?`)) return false;
   if (S.type==='refusal') rememberSubject();
+  recordHistory();
   return true;
 }
 function downloadBlob(blob, name){
@@ -1087,17 +1117,16 @@ async function ensureFolder(){
   });
   return driveFolderId = made.id;
 }
-async function uploadDoc(){
-  const folder = await ensureFolder();
-  const meta = { name: docName(), mimeType: 'application/vnd.google-apps.document', parents: [folder] };
+async function uploadDoc(fileId){
+  const meta = fileId ? { name: docName() } : { name: docName(), mimeType: 'application/vnd.google-apps.document', parents: [await ensureFolder()] };
   const bnd = 'sc' + Date.now();
   const body = new Blob([
     `--${bnd}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(meta)}\r\n`,
     `--${bnd}\r\nContent-Type: application/vnd.openxmlformats-officedocument.wordprocessingml.document\r\n\r\n`,
     buildDocx(), `\r\n--${bnd}--`
   ]);
-  return gapi('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,webViewLink', {
-    method: 'POST', headers: { 'Content-Type': 'multipart/related; boundary=' + bnd }, body
+  return gapi(`https://www.googleapis.com/upload/drive/v3/files${fileId ? '/' + fileId : ''}?uploadType=multipart&fields=id,webViewLink`, {
+    method: fileId ? 'PATCH' : 'POST', headers: { 'Content-Type': 'multipart/related; boundary=' + bnd }, body
   });
 }
 /* Зберегти на Диск (повертає посилання або кидає помилку). Той самий лист двічі не зберігаємо. */
@@ -1109,16 +1138,22 @@ async function saveToDrive(){
   const sig = letterSig();
   if (sig === lastSaved.sig) return { link: lastSaved.link, again: true };
   await getDriveToken();
+  const prev = histList().find(x => x.key === histKey());
+  const send = async () => {
+    if (prev && prev.fileId){ try { return Object.assign(await uploadDoc(prev.fileId), { updated: true }); } catch(e){ if (!driveToken) throw e; } }
+    return uploadDoc();   // нового документа немає або оновити не вдалося — створюємо
+  };
   let f;
-  try { f = await uploadDoc(); }
-  catch(e){ if (!driveToken){ driveFolderId = null; await getDriveToken(); f = await uploadDoc(); } else throw e; }
+  try { f = await send(); }
+  catch(e){ if (!driveToken){ driveFolderId = null; await getDriveToken(); f = await send(); } else throw e; }
   lastSaved = { sig, link: f.webViewLink };
-  return { link: f.webViewLink };
+  recordHistory({ fileId: f.id, link: f.webViewLink });
+  return { link: f.webViewLink, updated: f.updated };
 }
 
 function savedToast(r){
   toast(r.again ? `Цей лист уже збережено на Диску: <a href="${esc(r.link)}" target="_blank" rel="noopener">${esc(docName())}</a>`
-                : `✓ Збережено в «${esc(cfg.driveFolder)}»: <a href="${esc(r.link)}" target="_blank" rel="noopener">${esc(docName())}</a>`, 'ok');
+                : `✓ ${r.updated ? 'Оновлено документ' : 'Збережено'} в «${esc(cfg.driveFolder)}»: <a href="${esc(r.link)}" target="_blank" rel="noopener">${esc(docName())}</a>`, 'ok');
 }
 /* ================= ЛИШЕ ЗБЕРЕЖЕННЯ ================= */
 $('#saveBtn').addEventListener('click', async () => {
@@ -1130,6 +1165,61 @@ $('#saveBtn').addEventListener('click', async () => {
   finally{ btn.disabled = false; btn.innerHTML = old; }
 });
 
+/* ================= ОСТАННІ ЛИСТИ ================= */
+const HIST_MAX = 30;
+function histList(){ return store.get('history', []); }
+function histKey(){ return (S.inNum || '').trim() || docName(); }
+function recordHistory(extra){
+  if (!S.type) return;
+  const list = histList(), key = histKey(), prev = list.find(x => x.key === key) || {};
+  const thumb = $('#page .flow').innerHTML
+    .replace(/src="data:image\/png;base64,[^"]*"/g, 'src="@LOGO@"').replace(/\scontenteditable="true"/g, '');
+  const entry = {
+    key, t: Date.now(), name: docName(), type: S.type,
+    state: Object.assign({}, S, { pinned: false }),
+    body: manualEdit ? $('#page .letter-body').innerHTML : null,
+    thumb, fileId: (extra && extra.fileId) || prev.fileId || null, link: (extra && extra.link) || prev.link || null
+  };
+  let next = [entry, ...list.filter(x => x.key !== key)].slice(0, HIST_MAX);
+  store.set('history', next);
+  // якщо пам’ять браузера переповнена — прибираємо найстаріші
+  while (next.length > 5 && JSON.stringify(store.get('history', [])) !== JSON.stringify(next)){ next = next.slice(0, -5); store.set('history', next); }
+  renderHistory();
+}
+function fmtTime(t){ const d = new Date(t), p = n => String(n).padStart(2,'0'); return `${p(d.getDate())}.${p(d.getMonth()+1)} ${p(d.getHours())}:${p(d.getMinutes())}`; }
+function renderHistory(){
+  const box = $('#hist'); if (!box) return;
+  const q = lc($('#histSearch').value || '').trim();
+  const all = histList(), list = all.filter(e => !q || lc(e.name).includes(q));
+  if (!list.length){ box.innerHTML = `<div class="empty-state">${all.length ? 'Нічого не знайдено.' : 'Тут з’являться листи, які ви друкували або зберігали.'}</div>`; return; }
+  box.innerHTML = list.map(e => `
+    <div class="hcard" data-key="${esc(e.key)}" title="Відкрити для виправлення">
+      <div class="hthumb"><div class="page mini">${e.thumb.replace(/@LOGO@/g, LOGO)}</div></div>
+      <div class="hmeta">
+        <b>${esc(e.name)}</b>
+        <span>${esc((TYPES[e.type] || {}).title || '')} · ${fmtTime(e.t)}</span>
+        ${e.link ? `<a href="${esc(e.link)}" target="_blank" rel="noopener" class="hlink">☁ на Диску</a>` : '<span class="hnone">не збережено на Диск</span>'}
+      </div>
+      <button class="hdel" data-del="1" title="Прибрати зі списку">×</button>
+    </div>`).join('');
+  box.querySelectorAll('.hcard').forEach(c => c.addEventListener('click', ev => {
+    if (ev.target.closest('a')) return;
+    if (ev.target.closest('[data-del]')){ store.set('history', histList().filter(x => x.key !== c.dataset.key)); renderHistory(); return; }
+    openFromHistory(c.dataset.key);
+  }));
+}
+function openFromHistory(key){
+  const e = histList().find(x => x.key === key); if (!e) return;
+  for (const k of Object.keys(S)) delete S[k];
+  Object.assign(S, S_DEFAULTS, e.state, { pinned: true });
+  fromSheet.clear(); lastSaved = { sig: '', link: '' };
+  save(); renderTypes(); renderForm(); renderLetter();
+  if (e.body){ $('#page .letter-body').innerHTML = e.body; manualEdit = true; paginate(); }
+  toast(`Відкрито «${esc(e.name)}». Виправте й збережіть — ${e.fileId ? 'документ на Диску оновиться' : 'документ збережеться на Диск'}.`, 'ok');
+  $('#work').scrollIntoView({behavior:'smooth', block:'start'});
+}
+$('#histSearch').addEventListener('input', renderHistory);
+
 /* ================= ДРУК + ЗБЕРЕЖЕННЯ ================= */
 $('#printBtn').addEventListener('click', async () => {
   if (!checkBeforeOutput('Друкувати')) return;
@@ -1139,7 +1229,7 @@ $('#printBtn').addEventListener('click', async () => {
   try{
     const r = await saveToDrive();
     msg = r.again ? `Цей лист уже збережено на Диску: <a href="${esc(r.link)}" target="_blank" rel="noopener">${esc(docName())}</a>`
-                  : `✓ Збережено в «${esc(cfg.driveFolder)}»: <a href="${esc(r.link)}" target="_blank" rel="noopener">${esc(docName())}</a>`;
+                  : `✓ ${r.updated ? "Оновлено документ" : "Збережено"} в «${esc(cfg.driveFolder)}»: <a href="${esc(r.link)}" target="_blank" rel="noopener">${esc(docName())}</a>`;
     cls = 'ok';
   }catch(e){
     msg = `⚠ Лист НЕ збережено на Google Диск: ${esc(e.message)}. Натисніть кнопку ще раз або збережіть як Word.`; cls = 'err';
@@ -1147,7 +1237,7 @@ $('#printBtn').addEventListener('click', async () => {
   toast(msg, cls);
   setTimeout(() => window.print(), 50);
 });
-$('#reloadBtn').addEventListener('click', () => loadSheet(true));
+$('#reloadBtn').addEventListener('click', () => { S.pinned = false; loadSheet(true); });
 function themeLabel(){ $('#themeBtn').textContent = document.documentElement.getAttribute('data-theme')==='dark' ? '☀ Світла тема' : '☾ Темна тема'; }
 $('#themeBtn').addEventListener('click', () => {
   const t = document.documentElement.getAttribute('data-theme')==='dark' ? 'light' : 'dark';
@@ -1157,7 +1247,7 @@ themeLabel();
 
 /* ================= СТАРТ ================= */
 if (S.type && !TYPES[S.type]) S.type = null;
-renderTypes(); renderForm(); renderLetter();
+renderTypes(); renderForm(); renderLetter(); renderHistory();
 loadSheet(true);
 if (cfg.googleClientId && location.protocol !== 'file:') loadGis().catch(() => {});
 </script>
