@@ -1131,14 +1131,14 @@ async function uploadDoc(fileId){
     method: fileId ? 'PATCH' : 'POST', headers: { 'Content-Type': 'multipart/related; boundary=' + bnd }, body
   });
 }
-/* Зберегти на Диск (повертає посилання або кидає помилку). Той самий лист двічі не зберігаємо. */
+/* Зберегти на Диск (повертає посилання або кидає помилку). Повторне збереження оновлює той самий документ. */
 let lastSaved = { sig: '', link: '' };
 const letterSig = () => docName() + '\n' + $('#page .flow').innerText;
 async function saveToDrive(){
   if (!cfg.googleClientId) throw new Error('збереження на Диск не налаштоване у файлі сайту');
   if (location.protocol === 'file:') throw new Error('сайт відкрито з файлу, а не з сервера');
   const sig = letterSig();
-  if (sig === lastSaved.sig) return { link: lastSaved.link, again: true };
+  // кожне натискання пересохраняє: якщо лист уже є на Диску — документ оновлюється, копія не створюється
   await getDriveToken();
   const prev = histList().find(x => x.key === histKey());
   const send = async () => {
